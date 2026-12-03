@@ -1,5 +1,5 @@
-# Base image: Jenkins LTS on Java 17
-FROM jenkins/jenkins:lts-jdk17
+# Base image: Jenkins LTS on Java 21
+FROM jenkins/jenkins:lts-jdk21
 
 # Switch to root user for installations
 USER root
