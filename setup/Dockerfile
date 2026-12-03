@@ -1,41 +1,31 @@
-# Base image
-FROM jenkins/jenkins:2.492.3-lts-jdk21
+# Base image: Jenkins LTS on Java 17
+FROM jenkins/jenkins:lts-jdk17
 
 # Switch to root user for installations
 USER root
 
 # Update and install prerequisites
-# Added lsb-release which is needed for $(lsb_release -cs)
+# lsb-release is needed for $(lsb_release -cs) below
 RUN apt-get update && apt-get install -y \
-    apt-transport-https \
-    ca-certificates \
-    curl \
-    gnupg \
-    lsb-release \
-    software-properties-common
+    apt-transport-https ca-certificates curl gnupg lsb-release
 
 # Add Docker's official GPG key
-RUN install -m 0755 -d /etc/apt/keyrings
-RUN curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-RUN chmod a+r /etc/apt/keyrings/docker.gpg
+RUN install -m 0755 -d /etc/apt/keyrings \
+ && curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg \
+ && chmod a+r /etc/apt/keyrings/docker.gpg
 
 # Set up the Docker stable repository
-RUN echo \
-  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
-  $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
+# If this fails for trixie, replace $(lsb_release -cs) with bookworm
+RUN echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(lsb_release -cs) stable" \
+    > /etc/apt/sources.list.d/docker.list
 
-# Update apt package index again and install Docker CLI
-RUN apt-get update && apt-get install -y docker-ce-cli
-
-# Install docker-compose (keeping your existing method)
-RUN curl -L "https://github.com/docker/compose/releases/download/$(curl -fsSLI -o /dev/null -w %{url_effective} https://github.com/docker/compose/releases/latest | sed 's#.*tag/##g')/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose && \
-    chmod +x /usr/local/bin/docker-compose && \
-    ln -s /usr/local/bin/docker-compose /usr/bin/docker-compose
+# Update apt package index again and install Docker CLI and the Compose v2 plugin
+# Clean the apt cache afterwards to keep the image small
+RUN apt-get update && apt-get install -y docker-ce-cli docker-compose-plugin \
+ && rm -rf /var/lib/apt/lists/*
 
 # Switch back to jenkins user
 USER jenkins
 
-# Install Jenkins plugins
-RUN jenkins-plugin-cli --plugins blueocean
-
-RUN jenkins-plugin-cli --plugins json-path-api:2.9.0-148.v22a_7ffe323ce
+# Install Jenkins plugins (both in one command so dependencies resolve together)
+RUN jenkins-plugin-cli --plugins blueocean json-path-api:2.9.0-148.v22a_7ffe323ce
